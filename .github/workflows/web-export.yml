@@ -1,0 +1,107 @@
+name: Web Export
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.7 stable + export templates
+        run: |
+          cd /tmp
+          curl -fsSL -o godot.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          install -D "Godot_v4.7-stable_linux.x86_64" "$HOME/.local/bin/godot"
+          curl -fsSL -o templates.tpz \
+            "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          unzip -q templates.tpz
+          mv templates "$HOME/.local/share/godot/export_templates/4.7.stable"
+          godot --version
+
+      - name: Append Web (nothreads) export preset
+        run: |
+          cat >> freestyle-dangan-trial/export_presets.cfg << 'EOF'
+
+          [preset.1]
+
+          name="Web"
+          platform="Web"
+          runnable=true
+          advanced_options=false
+          dedicated_server=false
+          custom_features=""
+          export_filter="all_resources"
+          include_filter=""
+          exclude_filter="addons/gdUnit4/*, textures/backgrounds/start_screen_21x9*, textures/backgrounds/start_screen_4k*, textures/backgrounds/start_screen_super_wide*"
+          export_path="/tmp/webbuild/index.html"
+
+          [preset.1.options]
+
+          custom_template/debug=""
+          custom_template/release=""
+          variant/extensions_support=false
+          variant/thread_support=false
+          vram_texture_compression/for_desktop=true
+          vram_texture_compression/for_mobile=false
+          html/export_icon=true
+          html/custom_html_shell=""
+          html/head_include=""
+          html/canvas_resize_policy=2
+          html/focus_canvas_on_start=true
+          html/experimental_virtual_keyboard=false
+          progressive_web_app/enabled=false
+          EOF
+
+      - name: Import assets (two passes, cold import can exit nonzero)
+        run: |
+          godot --headless --path freestyle-dangan-trial --import || \
+          godot --headless --path freestyle-dangan-trial --import
+
+      - name: Export Web build
+        # Godot can abort during shutdown after a successful export
+        # (godotengine/godot#99284): the files are still written. Tolerate the
+        # crash, then retry once if the wasm is missing.
+        run: |
+          mkdir -p /tmp/webbuild
+          godot --headless --path freestyle-dangan-trial --export-release "Web" /tmp/webbuild/index.html || \
+            echo "::warning::export process aborted at shutdown (known Godot bug), checking output"
+          if [ ! -f /tmp/webbuild/index.wasm ]; then
+            echo "wasm missing, retrying export"
+            godot --headless --path freestyle-dangan-trial --export-release "Web" /tmp/webbuild/index.html || true
+          fi
+          ls -la /tmp/webbuild
+          du -sh /tmp/webbuild
+          test -f /tmp/webbuild/index.wasm || { echo "::error::index.wasm still missing"; exit 1; }
+          test -f /tmp/webbuild/index.pck || { echo "::error::index.pck still missing"; exit 1; }
+
+      - name: Deploy to gh-pages
+        run: |
+          # 演示案件檔放到網站根目錄，手機可直接下載匯入
+          cp web-demo/996-demo.drtrial /tmp/webbuild/ || echo "::warning::demo trial missing"
+          cat > /tmp/webbuild/download-demo.html <<'HTML'
+          <!DOCTYPE html><html lang="zh-TW"><head><meta charset="utf-8"><title>996 案件・低欲望社会篇 示範檔</title></head>
+          <body style="font-family:sans-serif;background:#111;color:#eee;text-align:center;padding:2em">
+          <h1>示範案件檔</h1><p>點下面連結下載，再到遊戲裡 Load Trial 選它。</p>
+          <p><a href="996-demo.drtrial" download style="color:#ffd64a;font-size:1.2em">下載 996-demo.drtrial</a></p>
+          <p><a href="index.html" style="color:#7ec8ff">回到遊戲</a></p>
+          </body></html>
+          HTML
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan gh-pages
+          git rm -rf --ignore-unmatch .
+          git clean -ffdx
+          cp -r /tmp/webbuild/* .
+          du -sh *
+          git add -A
+          git commit -m "Godot 4.7 web build (nothreads, single-thread)"
+          git push --force origin gh-pages

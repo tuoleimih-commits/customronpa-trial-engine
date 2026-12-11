@@ -1,0 +1,49 @@
+// List reordering shared by the script editor and the minigame editors.
+//
+// Everything here mutates in place, because callers hold references into
+// trial data, and keeps each item's `order` field in sync.
+
+export function reindexOrder(list) {
+  list.forEach((item, index) => {
+    item.order = index;
+  });
+}
+
+// `delta` -1 moves up, +1 moves down. True if the list changed.
+export function moveItem(list, idKey, id, delta) {
+  const from = list.findIndex((item) => item[idKey] === id);
+  const to = from + delta;
+  if (from === -1 || to < 0 || to >= list.length) return false;
+
+  [list[from], list[to]] = [list[to], list[from]];
+  reindexOrder(list);
+  return true;
+}
+
+// `insertPosition` indexes the pre-removal list, as the gaps are rendered.
+// Dragged items land in `draggedIds` order. True if the list changed.
+export function dropAtGap(list, idKey, draggedIds, insertPosition) {
+  const dragged = draggedIds.map((id) => list.find((item) => item[idKey] === id)).filter(Boolean);
+  if (dragged.length === 0) return false;
+
+  // NUL as the delimiter: an id cannot contain one, so the join is
+  // unambiguous. Written as the escape, not a literal byte - a raw 0x00
+  // made this file `data` to file(1) and binary to grep, so it dropped out
+  // of every content search across js/, and any encoding round-trip that
+  // strips control characters would have turned it into '' and made the
+  // comparison below answer "unchanged" for a genuine reorder.
+  const before = list.map((item) => item[idKey]).join('\0');
+
+  // Descending order keeps the lower indices valid as items are spliced out.
+  const indices = dragged.map((item) => list.indexOf(item)).sort((a, b) => b - a);
+  let adjusted = insertPosition;
+  for (const idx of indices) {
+    list.splice(idx, 1);
+    if (idx < insertPosition) adjusted--;
+  }
+
+  list.splice(adjusted, 0, ...dragged);
+  reindexOrder(list);
+
+  return list.map((item) => item[idKey]).join('\0') !== before;
+}

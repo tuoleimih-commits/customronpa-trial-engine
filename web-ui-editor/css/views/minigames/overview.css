@@ -1,0 +1,35 @@
+/* Minigame bars */
+
+.minigame-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.minigame-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.minigame-meta {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.minigame-type {
+  font-weight: 500;
+}
+
+.minigame-difficulty {
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+
+.minigame-time {
+  color: var(--text-tertiary);
+}
+
+/* Minigame modal */
