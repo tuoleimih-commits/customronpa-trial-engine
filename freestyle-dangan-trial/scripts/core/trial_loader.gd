@@ -88,8 +88,15 @@ func load_trial_async(file_path: String) -> void:
 	last_load_error = ""
 	_reset_trial_state()
 
-	_thread = Thread.new()
-	_thread.start(_load_in_thread.bind(file_path))
+	if OS.has_feature("web"):
+		# The web export is single-threaded (nothreads preset), so
+		# Thread.start() cannot create a worker and the loading screen would
+		# stay stuck on "Preparing..." forever. Run the phases inline instead;
+		# the completion path is still deferred to the next frame.
+		_load_in_thread(file_path)
+	else:
+		_thread = Thread.new()
+		_thread.start(_load_in_thread.bind(file_path))
 
 ## True while a load is in flight, so callers can avoid overlapping loads.
 func is_loading() -> bool:
