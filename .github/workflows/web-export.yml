@@ -1,6 +1,13 @@
 name: Web Export
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/web-export.yml'
+      - 'freestyle-dangan-trial/**'
+      - 'web-demo/**'
   workflow_dispatch:
 
 permissions:
